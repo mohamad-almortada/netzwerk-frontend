@@ -13,6 +13,7 @@ import CreateMarkerDialog from './CreateMarkerDialog';
 import AccountDialog from './AccountDialog';
 import SidePanel, { PANEL_LEFT, PANEL_WIDTH } from './SidePanel';
 import SearchPanel from './SearchPanel';
+import ListPanel from './ListPanel';
 import { STATUS_COLORS } from '../markerMeta';
 import 'leaflet/dist/leaflet.css';
 import '../map.css';
@@ -111,6 +112,8 @@ const MainMap = () => {
   const [bounds, setBounds] = useState(null);
   const [categories, setCategories] = useState([]);
   const [categoryId, setCategoryId] = useState('');
+  // Sortierung der Liste; bestimmt auch, welche Marker bei Überfüllung (> PAGE_SIZE) geladen werden.
+  const [sort, setSort] = useState('newest');
   const [myVotes, setMyVotes] = useState({});
   const [createAt, setCreateAt] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -149,6 +152,7 @@ const MainMap = () => {
           params: {
             ...bounds,
             categoryId: categoryId || undefined,
+            sort,
             pageSize: PAGE_SIZE,
           },
           signal: controller.signal,
@@ -164,7 +168,7 @@ const MainMap = () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [bounds, categoryId]);
+  }, [bounds, categoryId, sort]);
 
   const handleMapClick = (latlng) => {
     if (guest) {
@@ -178,6 +182,7 @@ const MainMap = () => {
 
   const handleCreated = (marker) => {
     setMarkers((prev) => [...prev, marker]);
+    setTotal((t) => t + 1);
     setCreateAt(null);
     notify('Marker angelegt (wartet auf Bestätigung).', 'success');
   };
@@ -215,6 +220,7 @@ const MainMap = () => {
     try {
       await apiClient.delete(`Marker/${marker.id}`);
       setMarkers((prev) => prev.filter((m) => m.id !== marker.id));
+      setTotal((t) => Math.max(0, t - 1));
     } catch (err) {
       notify(errorMessage(err), 'error');
     }
@@ -266,6 +272,16 @@ const MainMap = () => {
         >
           {activePanel === 'search' ? (
             <SearchPanel categories={categories} onSelect={focusMarker} />
+          ) : activePanel === 'list' ? (
+            <ListPanel
+              markers={markers}
+              total={total}
+              limit={PAGE_SIZE}
+              sort={sort}
+              onSortChange={setSort}
+              categories={categories}
+              onSelect={focusMarker}
+            />
           ) : (
             <Typography variant="body2" color="text.secondary">
               Folgt in einem der nächsten Schritte.
