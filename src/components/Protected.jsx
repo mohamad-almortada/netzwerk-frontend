@@ -1,4 +1,3 @@
-import React from 'react';
 import { getKeycloakInstance } from '../services/keycloackService';
 
 const Protected = ({ children }) => {
