@@ -27,11 +27,19 @@ Es gibt keine automatischen Tests. UI-Check: Backend starten (`dotnet run` im Ba
   - `Login` – Tabs Anmelden / Registrieren, Button „Als Gast ansehen“
   - `MainMap` – Karte; lädt nur Marker im **sichtbaren Ausschnitt** (entprellt, `GET /Marker?minLat…&pageSize=500`), Kategorie-Filter, Klick auf die Karte öffnet `CreateMarkerDialog`
   - `MarkerPopup` – Details, Status-Chip, Bewertung, Löschen (nur Besitzer/Admin); `CreateMarkerDialog` – Formular für neuen Marker
-  - `MiniDrawer` (Seitenleiste, unten „Abmelden“; die Einträge Search/List/Profile/Customize sind noch Platzhalter), `NoPage` (404)
+  - `AccountDialog` – Passwort ändern (`PUT /Auth/password`, speichert das neue Token-Paar) und „Überall abmelden“; geöffnet über „Profile“ in der Seitenleiste (nicht für Gäste)
+  - `MiniDrawer` (Seitenleiste, unten „Abmelden“; Search/List/Customize sind noch Platzhalter, „Profile“ öffnet das Konto), `NoPage` (404)
 - `src/services/authService.js` – Token-Speicher (`localStorage` Key `netzwerk.auth`), Login/Registrierung/Gast, **Refresh (single-flight)**, `errorMessage()` für ProblemDetails
 - `src/services/httpService.js` – axios-Client; Bearer-Token, bei 401 einmal Refresh + Wiederholung, sonst Abmelden
 - `src/map.css` – dunkle Kacheln (CSS-Filter auf OSM-Kacheln)
 - `public/` – nur `favicon.ico`, `manifest.json`, `robots.txt`
+
+## Zusammenspiel mit dem Backend (`netzwerk-net`, lokal `../netzwerk-backend`)
+Beide Repos werden **zusammen** betrachtet; der Vertrag steht im Backend-`CLAUDE.md` (Abschnitt „Zusammenspiel“):
+- Das Frontend deutet **401 als abgelaufene Sitzung** (Refresh, sonst Abmelden). Fachliche Fehler müssen als 400/403/409 kommen, sonst wirft eine falsche Eingabe den Nutzer raus.
+- Fehlertexte kommen aus ProblemDetails (`errors` bzw. `title`) über `errorMessage()`.
+- Änderung an Routen, DTOs, Rollen oder Auth: Backend und Frontend im selben Zug anpassen, gleiche Branch-Namen, PRs gegenseitig verlinken.
+- Lokal: Backend `dotnet run --launch-profile http` (:5094) + `npm run dev` (:3000), Logins `dev`/`dev12345` (Admin), `alice`/`alice12345`.
 
 ## Umgebung / Fallstricke
 - Konfiguration über Vite-Variablen (siehe `.env.example`): `VITE_API_URL` (Standard `http://localhost:5094/api`), `VITE_TILE_URL` (Standard OSM). Sie werden **zur Build-Zeit** eingebacken.
@@ -39,7 +47,8 @@ Es gibt keine automatischen Tests. UI-Check: Backend starten (`dotnet run` im Ba
 - Marker-Farbe = Status: grün bestätigt, orange offen, grau abgelehnt. Gäste (`isGuest()`) sehen nur; ein Klick auf die Karte zeigt einen Hinweis statt des Dialogs.
 - Kartenkacheln: Carto-Basemaps verlangen inzwischen einen API-Key („API KEY REQUIRED“-Wasserzeichen); deshalb OSM-Kacheln mit Attribution. Für Produktion ggf. eigenen Tile-Anbieter über `VITE_TILE_URL` setzen (OSM-Nutzungsrichtlinie beachten).
 - `vite.config.js` teilt Vendor-Code in die Chunks `mui`, `map`, `react`, `vendor`, damit keine Größenwarnung (>500 kB) entsteht.
-- ESLint bleibt auf Version 9: `eslint-plugin-react` unterstützt ESLint 10 noch nicht.
+- ESLint bleibt auf Version 9 (`eslint-plugin-react` unterstützt ESLint 10 noch nicht), MUI bleibt auf 6 (Migration auf 9 ist ein eigener Schritt). Beides sperrt `.github/dependabot.yml` für Major-Updates.
+- Kein GitHub Actions (bewusste Entscheidung); `npm run lint` und `npm run build` laufen lokal.
 - Die Breite `calc(100vw-20px)` im `Container` von `MainMap` ist ungültiges CSS (Altlast, ohne Wirkung) – nicht „reparieren“, ohne das Layout zu prüfen.
 
 ## Arbeitsweise

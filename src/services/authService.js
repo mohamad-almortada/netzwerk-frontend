@@ -35,6 +35,9 @@ const store = (data) => {
   return data;
 };
 
+// Nach Aufrufen, die ein neues Token-Paar liefern (z. B. Passwort ändern).
+export const storeSession = store;
+
 export const clearSession = () => localStorage.removeItem(STORAGE_KEY);
 
 export const login = async (username, password) =>

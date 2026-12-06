@@ -10,6 +10,7 @@ import {
 import MiniDrawer from './MiniDrawer';
 import MarkerPopup from './MarkerPopup';
 import CreateMarkerDialog from './CreateMarkerDialog';
+import AccountDialog from './AccountDialog';
 import 'leaflet/dist/leaflet.css';
 import '../map.css';
 import DirectionsTransitFilledIcon from '@mui/icons-material/DirectionsTransitFilled';
@@ -110,6 +111,7 @@ const MainMap = () => {
   const [myVotes, setMyVotes] = useState({});
   const [createAt, setCreateAt] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const notify = (message, severity = 'info') =>
     setNotice({ message, severity });
@@ -229,7 +231,16 @@ const MainMap = () => {
       <MiniDrawer
         userLabel={user?.username ?? 'Gast'}
         onLogout={handleLogout}
+        onProfile={user ? () => setAccountOpen(true) : undefined}
       />
+      {accountOpen && (
+        <AccountDialog
+          user={user}
+          onClose={() => setAccountOpen(false)}
+          onLoggedOut={handleLogout}
+          onNotify={notify}
+        />
+      )}
 
       <CssBaseline />
       <Paper
