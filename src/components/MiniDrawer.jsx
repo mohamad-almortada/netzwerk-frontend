@@ -72,24 +72,34 @@ const Drawer = styled(MuiDrawer, {
   ],
 }));
 
-export default function MiniDrawer({ userLabel, onLogout, onProfile }) {
+// Einträge der Seitenleiste; "account" öffnet den Konto-Dialog, die übrigen ein Seitenpanel.
+const ITEMS = [
+  { id: 'search', label: 'Suche', icon: <SearchIcon /> },
+  { id: 'list', label: 'Liste', icon: <ListAltIcon /> },
+  { id: 'account', label: 'Konto', icon: <ManageAccountsIcon /> },
+  { id: 'customize', label: 'Anpassen', icon: <TuneIcon /> },
+];
+
+export default function MiniDrawer({
+  userLabel,
+  onLogout,
+  activeId,
+  disabledIds = [],
+  onSelect,
+}) {
   const [open, setOpen] = React.useState(false);
   const handleDrawer = () => {
     setOpen(!open);
   };
-  const getIcon = (index) => {
-    switch (index) {
-      case 0:
-        return <SearchIcon />;
-      case 1:
-        return <ListAltIcon />;
-      case 2:
-        return <ManageAccountsIcon />;
-      case 3:
-        return <TuneIcon />;
-      default:
-        return null;
-    }
+  const itemSx = {
+    minHeight: 48,
+    px: 2.5,
+    justifyContent: open ? 'initial' : 'center',
+  };
+  const iconSx = {
+    minWidth: 0,
+    justifyContent: 'center',
+    mr: open ? 3 : 'auto',
   };
 
   return (
@@ -98,60 +108,26 @@ export default function MiniDrawer({ userLabel, onLogout, onProfile }) {
 
       <Drawer variant="permanent" open={open}>
         <DrawerHeader>
-          <IconButton onClick={handleDrawer}>
+          <IconButton onClick={handleDrawer} aria-label="Menü">
             <MenuIcon />
           </IconButton>
         </DrawerHeader>
         <Divider />
         <List>
-          {['Search', 'List', 'Profile', 'Customize'].map((text, index) => (
-            <ListItem key={text} disablePadding sx={{ display: 'block' }}>
+          {ITEMS.map(({ id, label, icon }) => (
+            <ListItem key={id} disablePadding sx={{ display: 'block' }}>
               <ListItemButton
-                onClick={text === 'Profile' ? onProfile : undefined}
-                disabled={text === 'Profile' && !onProfile}
-                sx={[
-                  {
-                    minHeight: 48,
-                    px: 2.5,
-                  },
-                  open
-                    ? {
-                        justifyContent: 'initial',
-                      }
-                    : {
-                        justifyContent: 'center',
-                      },
-                ]}
+                selected={activeId === id}
+                disabled={disabledIds.includes(id)}
+                onClick={() => {
+                  setOpen(false); // das Panel soll nicht unter der aufgeklappten Leiste liegen
+                  onSelect(id);
+                }}
+                aria-label={label}
+                sx={itemSx}
               >
-                <ListItemIcon
-                  sx={[
-                    {
-                      minWidth: 0,
-                      justifyContent: 'center',
-                    },
-                    open
-                      ? {
-                          mr: 3,
-                        }
-                      : {
-                          mr: 'auto',
-                        },
-                  ]}
-                >
-                  {getIcon(index)}
-                </ListItemIcon>
-                <ListItemText
-                  primary={text}
-                  sx={[
-                    open
-                      ? {
-                          opacity: 1,
-                        }
-                      : {
-                          opacity: 0,
-                        },
-                  ]}
-                />
+                <ListItemIcon sx={iconSx}>{icon}</ListItemIcon>
+                <ListItemText primary={label} sx={{ opacity: open ? 1 : 0 }} />
               </ListItemButton>
             </ListItem>
           ))}
@@ -161,19 +137,10 @@ export default function MiniDrawer({ userLabel, onLogout, onProfile }) {
           <ListItem disablePadding sx={{ display: 'block' }}>
             <ListItemButton
               onClick={onLogout}
-              sx={{
-                minHeight: 48,
-                px: 2.5,
-                justifyContent: open ? 'initial' : 'center',
-              }}
+              aria-label="Abmelden"
+              sx={itemSx}
             >
-              <ListItemIcon
-                sx={{
-                  minWidth: 0,
-                  justifyContent: 'center',
-                  mr: open ? 3 : 'auto',
-                }}
-              >
+              <ListItemIcon sx={iconSx}>
                 <LogoutIcon />
               </ListItemIcon>
               <ListItemText

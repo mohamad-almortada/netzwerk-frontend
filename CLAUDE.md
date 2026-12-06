@@ -28,7 +28,7 @@ Es gibt keine automatischen Tests. UI-Check: Backend starten (`dotnet run` im Ba
   - `MainMap` – Karte; lädt nur Marker im **sichtbaren Ausschnitt** (entprellt, `GET /Marker?minLat…&pageSize=500`), Kategorie-Filter, Klick auf die Karte öffnet `CreateMarkerDialog`
   - `MarkerPopup` – Details, Status-Chip, Bewertung, Löschen (nur Besitzer/Admin); `CreateMarkerDialog` – Formular für neuen Marker
   - `AccountDialog` – Passwort ändern (`PUT /Auth/password`, speichert das neue Token-Paar) und „Überall abmelden“; geöffnet über „Profile“ in der Seitenleiste (nicht für Gäste)
-  - `MiniDrawer` (Seitenleiste, unten „Abmelden“; Search/List/Customize sind noch Platzhalter, „Profile“ öffnet das Konto), `NoPage` (404)
+  - `MiniDrawer` (Seitenleiste: Suche, Liste, Konto, Anpassen + unten „Abmelden“; meldet Klicks über `onSelect(id)`), `SidePanel` (schwebendes Panel neben der Leiste; `MainMap` hält `activePanel` = `search|list|customize|null`, „Konto“ öffnet den `AccountDialog`; die Panel-Inhalte kommen schrittweise, siehe Issues #13–#15)
 - `src/services/authService.js` – Token-Speicher (`localStorage` Key `netzwerk.auth`), Login/Registrierung/Gast, **Refresh (single-flight)**, `errorMessage()` für ProblemDetails
 - `src/services/httpService.js` – axios-Client; Bearer-Token, bei 401 einmal Refresh + Wiederholung, sonst Abmelden
 - `src/map.css` – dunkle Kacheln (CSS-Filter auf OSM-Kacheln)

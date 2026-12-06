@@ -11,6 +11,7 @@ import MiniDrawer from './MiniDrawer';
 import MarkerPopup from './MarkerPopup';
 import CreateMarkerDialog from './CreateMarkerDialog';
 import AccountDialog from './AccountDialog';
+import SidePanel, { PANEL_LEFT, PANEL_WIDTH } from './SidePanel';
 import 'leaflet/dist/leaflet.css';
 import '../map.css';
 import DirectionsTransitFilledIcon from '@mui/icons-material/DirectionsTransitFilled';
@@ -35,8 +36,14 @@ import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Snackbar from '@mui/material/Snackbar';
 import Alert from '@mui/material/Alert';
+import Typography from '@mui/material/Typography';
 
 const PAGE_SIZE = 500;
+const PANEL_TITLES = {
+  search: 'Suche',
+  list: 'Liste',
+  customize: 'Anpassen',
+};
 // Carto-Basemaps verlangen inzwischen einen API-Key; OSM-Kacheln sind frei (Nutzungsrichtlinie beachten).
 const TILE_URL =
   import.meta.env.VITE_TILE_URL ??
@@ -112,6 +119,8 @@ const MainMap = () => {
   const [createAt, setCreateAt] = useState(null);
   const [notice, setNotice] = useState(null);
   const [accountOpen, setAccountOpen] = useState(false);
+  // Welches Seitenpanel offen ist: 'search' | 'list' | 'customize' | null
+  const [activePanel, setActivePanel] = useState(null);
 
   const notify = (message, severity = 'info') =>
     setNotice({ message, severity });
@@ -213,6 +222,11 @@ const MainMap = () => {
     }
   };
 
+  const handleSelect = (id) => {
+    if (id === 'account') setAccountOpen(true);
+    else setActivePanel((current) => (current === id ? null : id));
+  };
+
   const handleLogout = async () => {
     await logout();
     window.location.reload();
@@ -231,8 +245,20 @@ const MainMap = () => {
       <MiniDrawer
         userLabel={user?.username ?? 'Gast'}
         onLogout={handleLogout}
-        onProfile={user ? () => setAccountOpen(true) : undefined}
+        activeId={activePanel}
+        disabledIds={user ? [] : ['account']}
+        onSelect={handleSelect}
       />
+      {activePanel && (
+        <SidePanel
+          title={PANEL_TITLES[activePanel]}
+          onClose={() => setActivePanel(null)}
+        >
+          <Typography variant="body2" color="text.secondary">
+            Folgt in einem der nächsten Schritte.
+          </Typography>
+        </SidePanel>
+      )}
       {accountOpen && (
         <AccountDialog
           user={user}
@@ -245,7 +271,13 @@ const MainMap = () => {
       <CssBaseline />
       <Paper
         elevation={4}
-        sx={{ position: 'absolute', top: 12, left: 88, zIndex: 1000, p: 1 }}
+        sx={{
+          position: 'absolute',
+          top: 12,
+          left: activePanel ? PANEL_LEFT + PANEL_WIDTH + 12 : 88,
+          zIndex: 1000,
+          p: 1,
+        }}
       >
         <TextField
           select
