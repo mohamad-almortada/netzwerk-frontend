@@ -7,17 +7,7 @@ import ThumbUpIcon from '@mui/icons-material/ThumbUp';
 import ThumbDownIcon from '@mui/icons-material/ThumbDown';
 import ThumbUpOutlinedIcon from '@mui/icons-material/ThumbUpOutlined';
 import ThumbDownOutlinedIcon from '@mui/icons-material/ThumbDownOutlined';
-
-const STATUS_LABEL = {
-  verified: 'bestätigt',
-  pending: 'unbestätigt',
-  rejected: 'abgelehnt',
-};
-const STATUS_COLOR = {
-  verified: 'success',
-  pending: 'warning',
-  rejected: 'default',
-};
+import { STATUS_LABEL, STATUS_CHIP_COLOR as STATUS_COLOR } from '../markerMeta';
 
 /** Inhalt des Marker-Popups: Details, Bewertung (+1/-1) und Löschen. */
 const MarkerPopup = ({

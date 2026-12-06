@@ -12,6 +12,8 @@ import MarkerPopup from './MarkerPopup';
 import CreateMarkerDialog from './CreateMarkerDialog';
 import AccountDialog from './AccountDialog';
 import SidePanel, { PANEL_LEFT, PANEL_WIDTH } from './SidePanel';
+import SearchPanel from './SearchPanel';
+import { STATUS_COLORS } from '../markerMeta';
 import 'leaflet/dist/leaflet.css';
 import '../map.css';
 import DirectionsTransitFilledIcon from '@mui/icons-material/DirectionsTransitFilled';
@@ -20,7 +22,7 @@ import axios from 'axios';
 import 'leaflet/dist/images/marker-shadow.png';
 import 'leaflet/dist/images/marker-icon.png';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import apiClient from '../services/httpService';
 import {
   getUser,
@@ -73,12 +75,6 @@ const createCustomIcon = (ReactIconComponent, backgroundColor) => {
   });
 };
 
-// Farbe zeigt den Status: grün bestätigt, orange offen, grau abgelehnt.
-const STATUS_COLORS = {
-  verified: '#2e7d32',
-  pending: '#ed6c02',
-  rejected: '#757575',
-};
 const icons = Object.fromEntries(
   Object.entries(STATUS_COLORS).map(([status, color]) => [
     status,
@@ -121,6 +117,8 @@ const MainMap = () => {
   const [accountOpen, setAccountOpen] = useState(false);
   // Welches Seitenpanel offen ist: 'search' | 'list' | 'customize' | null
   const [activePanel, setActivePanel] = useState(null);
+  const [map, setMap] = useState(null);
+  const markerRefs = useRef({});
 
   const notify = (message, severity = 'info') =>
     setNotice({ message, severity });
@@ -222,6 +220,18 @@ const MainMap = () => {
     }
   };
 
+  // Aus Suche/Liste: Karte fliegt zum Marker, der Marker wird ggf. ergänzt und sein Popup geöffnet.
+  const focusMarker = (marker) => {
+    if (!map) return;
+    setMarkers((prev) =>
+      prev.some((m) => m.id === marker.id) ? prev : [...prev, marker],
+    );
+    map.flyTo([marker.lat, marker.lon], Math.max(map.getZoom(), 14), {
+      duration: 0.8,
+    });
+    setTimeout(() => markerRefs.current[marker.id]?.openPopup(), 1000);
+  };
+
   const handleSelect = (id) => {
     if (id === 'account') setAccountOpen(true);
     else setActivePanel((current) => (current === id ? null : id));
@@ -254,9 +264,13 @@ const MainMap = () => {
           title={PANEL_TITLES[activePanel]}
           onClose={() => setActivePanel(null)}
         >
-          <Typography variant="body2" color="text.secondary">
-            Folgt in einem der nächsten Schritte.
-          </Typography>
+          {activePanel === 'search' ? (
+            <SearchPanel categories={categories} onSelect={focusMarker} />
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              Folgt in einem der nächsten Schritte.
+            </Typography>
+          )}
         </SidePanel>
       )}
       {accountOpen && (
@@ -310,6 +324,7 @@ const MainMap = () => {
           zoom={6}
           attributionControl
           zoomControl={false}
+          ref={setMap}
           style={{ height: '100%', width: '100vw', padding: '0', margin: '0' }}
         >
           <TileLayer
@@ -325,6 +340,10 @@ const MainMap = () => {
             <Marker
               position={[marker.lat, marker.lon]}
               key={marker.id}
+              ref={(ref) => {
+                if (ref) markerRefs.current[marker.id] = ref;
+                else delete markerRefs.current[marker.id];
+              }}
               icon={icons[marker.status] ?? icons.pending}
             >
               <Popup>
