@@ -1,15 +1,14 @@
 # netzwerk-frontend
 
-React-Frontend der Netzwerk-App: interaktive Karte (Leaflet) mit Adress-Markern, Login über Keycloak,
-Daten aus dem .NET-Backend (Repo `netzwerk-net`).
+React-Frontend der Netzwerk-App: interaktive Karte (Leaflet) mit Markern, Kategorie-Filter, Anlegen per Kartenklick, Bewertung (+1/−1),
+Login/Registrierung/Gast-Modus. Daten aus dem .NET-Backend (Repo `netzwerk-net`, lokal `../netzwerk-backend`, dort steht das Rechtemodell in `CLAUDE.md`).
 
 GitHub: `mohamad-almortada/netzwerk-frontend` (Hauptrepo-Account, nicht MoPlayground). Default-Branch `main`.
 
 ## Stack
-- React 19, Vite 8 (`@vitejs/plugin-react`), react-router-dom 7
-- MUI 6 (+ Emotion) für UI, Bootstrap-CSS global, Leaflet / react-leaflet 5 für die Karte
-- keycloak-js 26 (Login), axios (API)
-- ESLint 9 Flat Config (`eslint.config.js`), Prettier-Settings in `.prettierrc` (Single Quotes, Semikolons, Trailing Commas)
+- React 19 + react-dom (**beide direkt in `package.json`, gleiche Version halten**: sonst „Incompatible React versions“), Vite 8, react-router-dom 7
+- MUI 6 (+ Emotion) für UI, Bootstrap-CSS global, Leaflet / react-leaflet 5 für die Karte, axios für die API
+- ESLint 9 Flat Config (`eslint.config.js`), Prettier in `.prettierrc` (Single Quotes, Semikolons, Trailing Commas)
 
 ## Befehle
 | Befehl | Zweck |
@@ -18,36 +17,36 @@ GitHub: `mohamad-almortada/netzwerk-frontend` (Hauptrepo-Account, nicht MoPlaygr
 | `npm run build` | Produktions-Build nach `build/` |
 | `npm run preview` | Build lokal ansehen |
 | `npm run lint` | ESLint über `src/` – muss ohne Meldungen durchlaufen |
+| `docker build -t netzwerk-web .` | nginx-Image (`--build-arg VITE_API_URL=...`); komplettes Setup: `docker compose` im Backend-Repo |
 
-Es gibt keine Tests (der CRA-Boilerplate-Test wurde entfernt).
+Es gibt keine automatischen Tests. UI-Check: Backend starten (`dotnet run` im Backend-Repo), dann im Browser anmelden (Dev-Seed: `dev` / `dev12345`).
 
 ## Struktur
-- `index.html` – Vite-Einstieg (Root, nicht `public/`), lädt `src/index.jsx`
-- `src/index.jsx` – Keycloak-Init, dunkles MUI-Theme, Router (`/` → `MainMap`, `*` → `NoPage`)
-- `src/components/` – `MainMap` (Karte, Marker, lädt Adressen), `MiniDrawer` (Seitenleiste), `NoPage` (404)
-- `src/services/` – `keycloackService.js` (Dateiname so geschrieben!), `httpService.js` (axios + Bearer-Token)
+- `src/index.jsx` – dunkles MUI-Theme, Router (`/` → `MainMap`, `*` → `NoPage`); ohne Token wird `Login` angezeigt
+- `src/components/`
+  - `Login` – Tabs Anmelden / Registrieren, Button „Als Gast ansehen“
+  - `MainMap` – Karte; lädt nur Marker im **sichtbaren Ausschnitt** (entprellt, `GET /Marker?minLat…&pageSize=500`), Kategorie-Filter, Klick auf die Karte öffnet `CreateMarkerDialog`
+  - `MarkerPopup` – Details, Status-Chip, Bewertung, Löschen (nur Besitzer/Admin); `CreateMarkerDialog` – Formular für neuen Marker
+  - `MiniDrawer` (Seitenleiste, unten „Abmelden“; die Einträge Search/List/Profile/Customize sind noch Platzhalter), `NoPage` (404)
+- `src/services/authService.js` – Token-Speicher (`localStorage` Key `netzwerk.auth`), Login/Registrierung/Gast, **Refresh (single-flight)**, `errorMessage()` für ProblemDetails
+- `src/services/httpService.js` – axios-Client; Bearer-Token, bei 401 einmal Refresh + Wiederholung, sonst Abmelden
+- `src/map.css` – dunkle Kacheln (CSS-Filter auf OSM-Kacheln)
 - `public/` – nur `favicon.ico`, `manifest.json`, `robots.txt`
 
 ## Umgebung / Fallstricke
-- **Alles hartkodiert, keine `.env`:** Keycloak `http://localhost:8080/` (Realm `netzwerk`, Client `react-client`),
-  API `http://localhost:5094/api`. Für Deployment müsste das auf `import.meta.env.VITE_*` umgestellt werden.
-- Port **3000** und Ausgabeordner **`build/`** sind in `vite.config.js` bewusst wie bei Create React App gesetzt
-  (Keycloak-Redirect-URIs, Deploy). Nicht ändern, ohne Keycloak-Client anzupassen.
-- Login ist `login-required`: Ohne laufendes Keycloak zeigt die App nur „Loading...“. Zum Testen werden
-  Keycloak (:8080) und das Backend (:5094) gebraucht.
-- `MainMap.jsx` ruft `/GeoLocation` mit absoluter URL auf, `handleMarkerClick` nutzt dagegen die `baseURL`
-  (`User/{lat}/{lng}`) – uneinheitlich, funktioniert aber.
-- `vite.config.js` teilt Vendor-Code in die Chunks `mui`, `map`, `vendor`, damit Vite keine Größenwarnung
-  (>500 kB) ausgibt.
+- Konfiguration über Vite-Variablen (siehe `.env.example`): `VITE_API_URL` (Standard `http://localhost:5094/api`), `VITE_TILE_URL` (Standard OSM). Sie werden **zur Build-Zeit** eingebacken.
+- Das Backend erlaubt per CORS standardmäßig nur `http://localhost:3000` – darum ist der Port in `vite.config.js` fest (zusammen mit dem Ausgabeordner `build/`). Anderer Port/Host: im Backend `Cors:AllowedOrigins` anpassen.
+- Marker-Farbe = Status: grün bestätigt, orange offen, grau abgelehnt. Gäste (`isGuest()`) sehen nur; ein Klick auf die Karte zeigt einen Hinweis statt des Dialogs.
+- Kartenkacheln: Carto-Basemaps verlangen inzwischen einen API-Key („API KEY REQUIRED“-Wasserzeichen); deshalb OSM-Kacheln mit Attribution. Für Produktion ggf. eigenen Tile-Anbieter über `VITE_TILE_URL` setzen (OSM-Nutzungsrichtlinie beachten).
+- `vite.config.js` teilt Vendor-Code in die Chunks `mui`, `map`, `react`, `vendor`, damit keine Größenwarnung (>500 kB) entsteht.
 - ESLint bleibt auf Version 9: `eslint-plugin-react` unterstützt ESLint 10 noch nicht.
+- Die Breite `calc(100vw-20px)` im `Container` von `MainMap` ist ungültiges CSS (Altlast, ohne Wirkung) – nicht „reparieren“, ohne das Layout zu prüfen.
 
 ## Arbeitsweise
 - Änderungen über Branch + PR gegen `main`; vor dem Commit `npm run lint` und `npm run build` (beide warnungsfrei).
 - `gh` braucht für diesen Repo den Account `mohamad-almortada` (`GH_TOKEN=$(gh auth token --user mohamad-almortada)`).
-- Keine Dependabot-Altlasten ansammeln: nach Änderungen an `package.json` immer `package-lock.json` mitcommitten
-  (war der Grund für 400 Alerts) und `npm audit` prüfen (Stand: 0).
+- Nach Änderungen an `package.json` immer `package-lock.json` mitcommitten und `npm audit` prüfen (Stand: 0).
 
 ## Bewusst entfernt (steht in der Git-Historie)
-`react-scripts` (CRA), `@maptiler/sdk`, `styled-components`, `@mui/styled-engine-sc`, `Protected.jsx`
-(Route-Guard, durch `login-required` überflüssig), `Logo.svg`, leere CSS-Dateien, CDN-Links für Leaflet-CSS
-(kommt per npm).
+`react-scripts` (CRA), `keycloak-js` + `keycloackService.js` (Login läuft jetzt über das Backend-JWT), `@maptiler/sdk`, `styled-components`, `@mui/styled-engine-sc`,
+`Protected.jsx`, `Logo.svg`, Carto-Tile-URL, das ziehbare Demo-Marker-Objekt in London.

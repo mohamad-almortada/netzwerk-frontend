@@ -4,20 +4,42 @@ import {
   Marker,
   Popup,
   ZoomControl,
+  useMap,
+  useMapEvents,
 } from 'react-leaflet';
 import MiniDrawer from './MiniDrawer';
+import MarkerPopup from './MarkerPopup';
+import CreateMarkerDialog from './CreateMarkerDialog';
 import 'leaflet/dist/leaflet.css';
+import '../map.css';
 import DirectionsTransitFilledIcon from '@mui/icons-material/DirectionsTransitFilled';
 import L from 'leaflet';
-import { useRef, useMemo, useCallback } from 'react';
+import axios from 'axios';
 import 'leaflet/dist/images/marker-shadow.png';
 import 'leaflet/dist/images/marker-icon.png';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import apiClient from '../services/httpService';
+import {
+  getUser,
+  isGuest,
+  logout,
+  errorMessage,
+} from '../services/authService';
 
 import CssBaseline from '@mui/material/CssBaseline';
 import Container from '@mui/material/Container';
+import Paper from '@mui/material/Paper';
+import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
+import Snackbar from '@mui/material/Snackbar';
+import Alert from '@mui/material/Alert';
+
+const PAGE_SIZE = 500;
+// Carto-Basemaps verlangen inzwischen einen API-Key; OSM-Kacheln sind frei (Nutzungsrichtlinie beachten).
+const TILE_URL =
+  import.meta.env.VITE_TILE_URL ??
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 const createCustomIcon = (ReactIconComponent, backgroundColor) => {
   const iconHTML = renderToStaticMarkup(
@@ -43,64 +65,155 @@ const createCustomIcon = (ReactIconComponent, backgroundColor) => {
   });
 };
 
-const homeIcon = createCustomIcon(DirectionsTransitFilledIcon, '#ffcccb');
+// Farbe zeigt den Status: grün bestätigt, orange offen, grau abgelehnt.
+const STATUS_COLORS = {
+  verified: '#2e7d32',
+  pending: '#ed6c02',
+  rejected: '#757575',
+};
+const icons = Object.fromEntries(
+  Object.entries(STATUS_COLORS).map(([status, color]) => [
+    status,
+    createCustomIcon(DirectionsTransitFilledIcon, color),
+  ]),
+);
+
+// Meldet den sichtbaren Kartenausschnitt (Backend verlangt Lat ±90, Lon ±180) und Klicks.
+const MapEvents = ({ onBoundsChange, onMapClick }) => {
+  const map = useMap();
+  const report = useCallback(() => {
+    const b = map.getBounds();
+    onBoundsChange({
+      minLat: Math.max(-90, b.getSouth()),
+      maxLat: Math.min(90, b.getNorth()),
+      minLon: Math.max(-180, b.getWest()),
+      maxLon: Math.min(180, b.getEast()),
+    });
+  }, [map, onBoundsChange]);
+
+  useMapEvents({ moveend: report, click: (e) => onMapClick(e.latlng) });
+  useEffect(() => {
+    report();
+  }, [report]);
+  return null;
+};
 
 const MainMap = () => {
+  const user = getUser();
+  const guest = isGuest();
+
   const [markers, setMarkers] = useState([]);
-  const [toDisplayData, setToDisplayData] = useState({});
-  const center = {
-    lat: 51.505,
-    lng: -0.09,
+  const [total, setTotal] = useState(0);
+  const [bounds, setBounds] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [categoryId, setCategoryId] = useState('');
+  const [myVotes, setMyVotes] = useState({});
+  const [createAt, setCreateAt] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const notify = (message, severity = 'info') =>
+    setNotice({ message, severity });
+
+  // Kategorien und eigene Stimmen einmalig laden
+  useEffect(() => {
+    apiClient
+      .get('Category')
+      .then((res) => setCategories(res.data))
+      .catch((err) => console.error('Kategorien:', errorMessage(err)));
+    if (!guest) {
+      apiClient
+        .get('Vote')
+        .then((res) =>
+          setMyVotes(Object.fromEntries(res.data.map((v) => [v.markerId, v]))),
+        )
+        .catch((err) => console.error('Stimmen:', errorMessage(err)));
+    }
+  }, [guest]);
+
+  // Marker nur für den sichtbaren Ausschnitt laden (entprellt, laufende Anfrage wird abgebrochen)
+  useEffect(() => {
+    if (!bounds) return undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiClient.get('Marker', {
+          params: {
+            ...bounds,
+            categoryId: categoryId || undefined,
+            pageSize: PAGE_SIZE,
+          },
+          signal: controller.signal,
+        });
+        setMarkers(res.data);
+        setTotal(Number(res.headers['x-total-count'] ?? res.data.length));
+      } catch (err) {
+        if (!axios.isCancel(err))
+          notify(`Marker laden: ${errorMessage(err)}`, 'error');
+      }
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [bounds, categoryId]);
+
+  const handleMapClick = (latlng) => {
+    if (guest) {
+      notify(
+        'Als Gast kannst du nur ansehen. Melde dich an, um Marker anzulegen.',
+      );
+      return;
+    }
+    setCreateAt(latlng);
   };
 
-  const [draggable, setDraggable] = useState(false);
-  const [position, setPosition] = useState(center);
-  const markerRef = useRef(null);
-  const eventHandlers = useMemo(
-    () => ({
-      dragend() {
-        const marker = markerRef.current;
-        if (marker != null) {
-          setPosition(marker.getLatLng());
-        }
-      },
-    }),
-    [],
-  );
-  const toggleDraggable = useCallback(() => {
-    setDraggable((d) => !d);
-  }, []);
+  const handleCreated = (marker) => {
+    setMarkers((prev) => [...prev, marker]);
+    setCreateAt(null);
+    notify('Marker angelegt (wartet auf Bestätigung).', 'success');
+  };
 
-  useEffect(() => {
-    const getAddresses = async () => {
-      try {
-        const res = await apiClient.get(
-          'http://localhost:5094/api/GeoLocation',
-        );
-        setMarkers(res.data);
-      } catch (err) {
-        console.error('Error fetching addresses:', err.message);
-      }
-    };
-
-    getAddresses();
-  }, []);
-
-  // Handle marker click
-  const handleMarkerClick = (marker) => {
-    apiClient
-      .get(`User/${marker.latitude}/${marker.longitude}`)
-      .then((res) => {
-        const newToDisplayData = {
-          typ: marker.typ,
-          address: marker.addressName,
-          users: Array.isArray(res.data) ? res.data : null,
-        };
-        setToDisplayData(newToDisplayData);
-      })
-      .catch((error) => {
-        console.error('Error fetching user data:', error);
+  const handleVote = async (marker, value) => {
+    try {
+      const existing = myVotes[marker.id];
+      // Gleiche Stimme nochmal = zurückziehen
+      const res =
+        existing?.voteValue === value
+          ? await apiClient.delete(`Vote/${existing.id}`)
+          : await apiClient.post('Vote', {
+              markerId: marker.id,
+              voteValue: value,
+            });
+      const { vote, score, markerStatus } = res.data;
+      setMyVotes((prev) => {
+        const next = { ...prev };
+        if (existing?.voteValue === value) delete next[marker.id];
+        else next[marker.id] = vote;
+        return next;
       });
+      setMarkers((prev) =>
+        prev.map((m) =>
+          m.id === marker.id ? { ...m, score, status: markerStatus } : m,
+        ),
+      );
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    }
+  };
+
+  const handleDelete = async (marker) => {
+    if (!window.confirm(`Marker „${marker.title}“ löschen?`)) return;
+    try {
+      await apiClient.delete(`Marker/${marker.id}`);
+      setMarkers((prev) => prev.filter((m) => m.id !== marker.id));
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    window.location.reload();
   };
 
   return (
@@ -113,9 +226,32 @@ const MainMap = () => {
         position: 'relative',
       }}
     >
-      <MiniDrawer />
+      <MiniDrawer
+        userLabel={user?.username ?? 'Gast'}
+        onLogout={handleLogout}
+      />
 
       <CssBaseline />
+      <Paper
+        elevation={4}
+        sx={{ position: 'absolute', top: 12, left: 88, zIndex: 1000, p: 1 }}
+      >
+        <TextField
+          select
+          size="small"
+          label="Kategorie"
+          value={categoryId}
+          onChange={(e) => setCategoryId(e.target.value)}
+          sx={{ minWidth: 180 }}
+        >
+          <MenuItem value="">Alle</MenuItem>
+          {categories.map((c) => (
+            <MenuItem key={c.id} value={c.id}>
+              {c.name}
+            </MenuItem>
+          ))}
+        </TextField>
+      </Paper>
       <Container
         maxWidth="xl"
         style={{
@@ -129,62 +265,66 @@ const MainMap = () => {
           className=""
           center={[51.2562, 7.15]}
           zoom={6}
-          attributionControl={false}
+          attributionControl
           zoomControl={false}
           style={{ height: '100%', width: '100vw', padding: '0', margin: '0' }}
         >
           <TileLayer
-            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            attribution='&copy; <a href="http://osm.org/copyright">OpenStreetMap</a> contributors'
+            url={TILE_URL}
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'
+            className="dark-tiles"
           />
+          <MapEvents onBoundsChange={setBounds} onMapClick={handleMapClick} />
           <div className="my-zoom-control">
             <ZoomControl position="topright" />
           </div>
-          {markers &&
-            markers.map((marker, index) => (
-              <Marker
-                position={[marker.latitude, marker.longitude]}
-                key={index}
-                icon={homeIcon}
-                eventHandlers={{
-                  click: () => handleMarkerClick(marker),
-                }}
-              >
-                <Popup>
-                  {toDisplayData.address && (
-                    <div>
-                      <h3>{toDisplayData.address}</h3>
-                      <p>{toDisplayData.typ}</p>
-                      {toDisplayData.users && toDisplayData.users.length > 0 ? (
-                        <ul>
-                          {toDisplayData.users.map((user, i) => (
-                            <li key={i}>{user.name}</li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p>No users found</p>
-                      )}
-                    </div>
-                  )}
-                </Popup>
-              </Marker>
-            ))}
-          <Marker
-            draggable={draggable}
-            eventHandlers={eventHandlers}
-            position={position}
-            ref={markerRef}
-          >
-            <Popup minWidth={90}>
-              <span onClick={toggleDraggable}>
-                {draggable
-                  ? 'Marker is draggable'
-                  : 'Click here to make marker draggable'}
-              </span>
-            </Popup>
-          </Marker>
+          {markers.map((marker) => (
+            <Marker
+              position={[marker.lat, marker.lon]}
+              key={marker.id}
+              icon={icons[marker.status] ?? icons.pending}
+            >
+              <Popup>
+                <MarkerPopup
+                  marker={marker}
+                  categories={categories}
+                  user={user}
+                  myVote={myVotes[marker.id]}
+                  onVote={handleVote}
+                  onDelete={handleDelete}
+                />
+              </Popup>
+            </Marker>
+          ))}
         </MapContainer>
       </Container>
+
+      {createAt && (
+        <CreateMarkerDialog
+          position={createAt}
+          categories={categories}
+          onClose={() => setCreateAt(null)}
+          onCreated={handleCreated}
+        />
+      )}
+
+      <Snackbar
+        open={Boolean(notice)}
+        autoHideDuration={5000}
+        onClose={(_, reason) => reason !== 'clickaway' && setNotice(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        {notice && <Alert severity={notice.severity}>{notice.message}</Alert>}
+      </Snackbar>
+      {total > PAGE_SIZE && (
+        <Alert
+          severity="warning"
+          sx={{ position: 'absolute', bottom: 12, left: 88, zIndex: 1000 }}
+        >
+          {total} Marker im Ausschnitt, angezeigt werden {PAGE_SIZE}. Zoom näher
+          heran.
+        </Alert>
+      )}
     </div>
   );
 };
