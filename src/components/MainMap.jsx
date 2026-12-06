@@ -14,7 +14,9 @@ import AccountDialog from './AccountDialog';
 import SidePanel, { PANEL_LEFT, PANEL_WIDTH } from './SidePanel';
 import SearchPanel from './SearchPanel';
 import ListPanel from './ListPanel';
-import { STATUS_COLORS } from '../markerMeta';
+import CustomizePanel from './CustomizePanel';
+import { loadSettings, saveSettings } from '../services/settings';
+import { STATUS_COLORS, STATUS_LABEL } from '../markerMeta';
 import 'leaflet/dist/leaflet.css';
 import '../map.css';
 import DirectionsTransitFilledIcon from '@mui/icons-material/DirectionsTransitFilled';
@@ -39,9 +41,7 @@ import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Snackbar from '@mui/material/Snackbar';
 import Alert from '@mui/material/Alert';
-import Typography from '@mui/material/Typography';
 
-const PAGE_SIZE = 500;
 const PANEL_TITLES = {
   search: 'Suche',
   list: 'Liste',
@@ -112,8 +112,10 @@ const MainMap = () => {
   const [bounds, setBounds] = useState(null);
   const [categories, setCategories] = useState([]);
   const [categoryId, setCategoryId] = useState('');
-  // Sortierung der Liste; bestimmt auch, welche Marker bei Überfüllung (> PAGE_SIZE) geladen werden.
+  // Sortierung der Liste; bestimmt auch, welche Marker bei Überfüllung (> pageSize) geladen werden.
   const [sort, setSort] = useState('newest');
+  const [settings, setSettings] = useState(loadSettings);
+  const pageSize = settings.pageSize;
   const [myVotes, setMyVotes] = useState({});
   const [createAt, setCreateAt] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -153,7 +155,7 @@ const MainMap = () => {
             ...bounds,
             categoryId: categoryId || undefined,
             sort,
-            pageSize: PAGE_SIZE,
+            pageSize,
           },
           signal: controller.signal,
         });
@@ -168,7 +170,19 @@ const MainMap = () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [bounds, categoryId, sort]);
+  }, [bounds, categoryId, sort, pageSize]);
+
+  const updateSettings = (patch) =>
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+
+  // Ausgeblendete Status werden clientseitig gefiltert: das Backend kennt nur einen einzelnen status-Filter.
+  const shownMarkers = markers.filter(
+    (m) => settings.statuses[m.status] ?? true,
+  );
 
   const handleMapClick = (latlng) => {
     if (guest) {
@@ -229,6 +243,12 @@ const MainMap = () => {
   // Aus Suche/Liste: Karte fliegt zum Marker, der Marker wird ggf. ergänzt und sein Popup geöffnet.
   const focusMarker = (marker) => {
     if (!map) return;
+    if (!(settings.statuses[marker.status] ?? true)) {
+      notify(
+        `Dieser Marker ist ausgeblendet (${STATUS_LABEL[marker.status]}). Unter „Anpassen“ einblenden.`,
+      );
+      return;
+    }
     setMarkers((prev) =>
       prev.some((m) => m.id === marker.id) ? prev : [...prev, marker],
     );
@@ -250,6 +270,7 @@ const MainMap = () => {
 
   return (
     <div
+      className={settings.mapStyle === 'light' ? 'map-light' : undefined}
       style={{
         height: '100vh',
         width: '100vw',
@@ -274,18 +295,17 @@ const MainMap = () => {
             <SearchPanel categories={categories} onSelect={focusMarker} />
           ) : activePanel === 'list' ? (
             <ListPanel
-              markers={markers}
+              markers={shownMarkers}
+              hidden={markers.length - shownMarkers.length}
               total={total}
-              limit={PAGE_SIZE}
+              limit={pageSize}
               sort={sort}
               onSortChange={setSort}
               categories={categories}
               onSelect={focusMarker}
             />
           ) : (
-            <Typography variant="body2" color="text.secondary">
-              Folgt in einem der nächsten Schritte.
-            </Typography>
+            <CustomizePanel settings={settings} onChange={updateSettings} />
           )}
         </SidePanel>
       )}
@@ -352,7 +372,7 @@ const MainMap = () => {
           <div className="my-zoom-control">
             <ZoomControl position="topright" />
           </div>
-          {markers.map((marker) => (
+          {shownMarkers.map((marker) => (
             <Marker
               position={[marker.lat, marker.lon]}
               key={marker.id}
@@ -394,12 +414,12 @@ const MainMap = () => {
       >
         {notice && <Alert severity={notice.severity}>{notice.message}</Alert>}
       </Snackbar>
-      {total > PAGE_SIZE && (
+      {total > pageSize && (
         <Alert
           severity="warning"
           sx={{ position: 'absolute', bottom: 12, left: 88, zIndex: 1000 }}
         >
-          {total} Marker im Ausschnitt, angezeigt werden {PAGE_SIZE}. Zoom näher
+          {total} Marker im Ausschnitt, angezeigt werden {pageSize}. Zoom näher
           heran.
         </Alert>
       )}

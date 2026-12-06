@@ -11,3 +11,8 @@
 .leaflet-control-attribution a {
   color: #90caf9;
 }
+
+/* Einstellung "Kartenstil: Hell" (siehe Panel "Anpassen"): Kacheln ohne Filter. */
+.map-light .dark-tiles {
+  filter: none;
+}

@@ -26,6 +26,7 @@ const COMPARERS = {
 /** Marker des sichtbaren Kartenausschnitts (dieselben Daten wie auf der Karte). */
 const ListPanel = ({
   markers,
+  hidden = 0,
   total,
   limit,
   sort,
@@ -53,6 +54,7 @@ const ListPanel = ({
 
       <Typography variant="caption" color="text.secondary">
         {markers.length} von {total} im Kartenausschnitt
+        {hidden > 0 && ` (${hidden} ausgeblendet, siehe Anpassen)`}
       </Typography>
       {total > limit && (
         <Alert severity="info">
