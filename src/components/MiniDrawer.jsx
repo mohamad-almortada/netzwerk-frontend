@@ -72,7 +72,7 @@ const Drawer = styled(MuiDrawer, {
   ],
 }));
 
-export default function MiniDrawer({ userLabel, onLogout }) {
+export default function MiniDrawer({ userLabel, onLogout, onProfile }) {
   const [open, setOpen] = React.useState(false);
   const handleDrawer = () => {
     setOpen(!open);
@@ -107,6 +107,8 @@ export default function MiniDrawer({ userLabel, onLogout }) {
           {['Search', 'List', 'Profile', 'Customize'].map((text, index) => (
             <ListItem key={text} disablePadding sx={{ display: 'block' }}>
               <ListItemButton
+                onClick={text === 'Profile' ? onProfile : undefined}
+                disabled={text === 'Profile' && !onProfile}
                 sx={[
                   {
                     minHeight: 48,
