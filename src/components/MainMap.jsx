@@ -9,7 +9,6 @@ import MiniDrawer from './MiniDrawer';
 import 'leaflet/dist/leaflet.css';
 import DirectionsTransitFilledIcon from '@mui/icons-material/DirectionsTransitFilled';
 import L from 'leaflet';
-import { useRef, useMemo, useCallback } from 'react';
 import 'leaflet/dist/images/marker-shadow.png';
 import 'leaflet/dist/images/marker-icon.png';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -48,28 +47,6 @@ const homeIcon = createCustomIcon(DirectionsTransitFilledIcon, '#ffcccb');
 const MainMap = () => {
   const [markers, setMarkers] = useState([]);
   const [toDisplayData, setToDisplayData] = useState({});
-  const center = {
-    lat: 51.505,
-    lng: -0.09,
-  };
-
-  const [draggable, setDraggable] = useState(false);
-  const [position, setPosition] = useState(center);
-  const markerRef = useRef(null);
-  const eventHandlers = useMemo(
-    () => ({
-      dragend() {
-        const marker = markerRef.current;
-        if (marker != null) {
-          setPosition(marker.getLatLng());
-        }
-      },
-    }),
-    [],
-  );
-  const toggleDraggable = useCallback(() => {
-    setDraggable((d) => !d);
-  }, []);
 
   useEffect(() => {
     const getAddresses = async () => {
@@ -86,20 +63,24 @@ const MainMap = () => {
     getAddresses();
   }, []);
 
-  // Handle marker click
-  const handleMarkerClick = (marker) => {
+  // Handle marker click: the popup content is tied to the clicked marker
+  // (key), so a popup never shows data of a previously clicked marker.
+  const handleMarkerClick = (marker, key) => {
+    const base = { key, typ: marker.typ, address: marker.addressName };
+    setToDisplayData({ ...base, loading: true });
     apiClient
       .get(`User/${marker.latitude}/${marker.longitude}`)
       .then((res) => {
-        const newToDisplayData = {
-          typ: marker.typ,
-          address: marker.addressName,
-          users: Array.isArray(res.data) ? res.data : null,
-        };
-        setToDisplayData(newToDisplayData);
+        const users = Array.isArray(res.data) ? res.data : null;
+        setToDisplayData((prev) =>
+          prev.key === key ? { ...base, users } : prev,
+        );
       })
       .catch((error) => {
         console.error('Error fetching user data:', error);
+        setToDisplayData((prev) =>
+          prev.key === key ? { ...base, error: true } : prev,
+        );
       });
   };
 
@@ -120,7 +101,6 @@ const MainMap = () => {
         maxWidth="xl"
         style={{
           height: '100%',
-          width: 'calc(100vw-20px)',
           padding: '0',
           margin: '0',
         }}
@@ -129,13 +109,12 @@ const MainMap = () => {
           className=""
           center={[51.2562, 7.15]}
           zoom={6}
-          attributionControl={false}
           zoomControl={false}
           style={{ height: '100%', width: '100vw', padding: '0', margin: '0' }}
         >
           <TileLayer
             url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            attribution='&copy; <a href="http://osm.org/copyright">OpenStreetMap</a> contributors'
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
           />
           <div className="my-zoom-control">
             <ZoomControl position="topright" />
@@ -147,15 +126,19 @@ const MainMap = () => {
                 key={index}
                 icon={homeIcon}
                 eventHandlers={{
-                  click: () => handleMarkerClick(marker),
+                  click: () => handleMarkerClick(marker, index),
                 }}
               >
                 <Popup>
-                  {toDisplayData.address && (
+                  {toDisplayData.key === index && (
                     <div>
                       <h3>{toDisplayData.address}</h3>
                       <p>{toDisplayData.typ}</p>
-                      {toDisplayData.users && toDisplayData.users.length > 0 ? (
+                      {toDisplayData.loading ? (
+                        <p>Loading...</p>
+                      ) : toDisplayData.error ? (
+                        <p>Users could not be loaded</p>
+                      ) : toDisplayData.users && toDisplayData.users.length > 0 ? (
                         <ul>
                           {toDisplayData.users.map((user, i) => (
                             <li key={i}>{user.name}</li>
@@ -169,20 +152,6 @@ const MainMap = () => {
                 </Popup>
               </Marker>
             ))}
-          <Marker
-            draggable={draggable}
-            eventHandlers={eventHandlers}
-            position={position}
-            ref={markerRef}
-          >
-            <Popup minWidth={90}>
-              <span onClick={toggleDraggable}>
-                {draggable
-                  ? 'Marker is draggable'
-                  : 'Click here to make marker draggable'}
-              </span>
-            </Popup>
-          </Marker>
         </MapContainer>
       </Container>
     </div>
