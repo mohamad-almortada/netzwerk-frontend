@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   MapContainer,
   TileLayer,
@@ -7,7 +6,6 @@ import {
   ZoomControl,
 } from 'react-leaflet';
 import MiniDrawer from './MiniDrawer';
-import '../App.css';
 import 'leaflet/dist/leaflet.css';
 import DirectionsTransitFilledIcon from '@mui/icons-material/DirectionsTransitFilled';
 import L from 'leaflet';
