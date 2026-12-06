@@ -1,7 +1,7 @@
 # netzwerk-frontend
 
-Frontend der Netzwerk-App: eine interaktive Karte mit Adress-Markern. Ein Klick auf einen Marker zeigt
-die zugehörigen Benutzer. Die Daten kommen aus dem Backend
+Frontend der Netzwerk-App: eine interaktive Karte mit Markern (Kategorie-Filter, Anlegen per Kartenklick,
+Bewertung). Anmeldung, Registrierung oder Gast-Zugang. Die Daten kommen aus dem Backend
 [`netzwerk-net`](https://github.com/mohamad-almortada/netzwerk-net) (.NET).
 
 ## Stack
@@ -27,14 +27,21 @@ npm run dev      # http://localhost:3000
 ## Struktur
 ```
 index.html            Vite-Einstieg
-src/index.jsx         App, Theme, Routing
-src/components/       MainMap (Karte), MiniDrawer (Seitenleiste), NoPage
-src/services/         API-Client und Anmeldung
+src/index.jsx         App, Theme, Routing (ohne Token: Login)
+src/components/       Login, MainMap, MarkerPopup, CreateMarkerDialog, MiniDrawer, NoPage
+src/services/         authService (Token, Refresh) und httpService (axios)
 ```
 
 ## Konfiguration
-Die API-Adresse und die Anmeldung werden in `src/services/` festgelegt. Port 3000 und der Ausgabeordner
-`build/` sind in `vite.config.js` gesetzt.
+Über Vite-Variablen, siehe `.env.example` (werden beim Build eingebacken):
+
+| Variable | Standard |
+|---|---|
+| `VITE_API_URL` | `http://localhost:5094/api` |
+| `VITE_TILE_URL` | OpenStreetMap-Kacheln |
+
+Port 3000 und der Ausgabeordner `build/` sind in `vite.config.js` gesetzt. Das Backend erlaubt per CORS
+standardmäßig nur `http://localhost:3000`.
 
 ## Abhängigkeiten
 Dependabot prüft wöchentlich auf Updates (`.github/dependabot.yml`). Nach Änderungen an `package.json`
