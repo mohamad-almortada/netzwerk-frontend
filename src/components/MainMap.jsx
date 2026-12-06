@@ -1,4 +1,4 @@
-import React, { Component } from 'react';
+import React from 'react';
 import {
   MapContainer,
   TileLayer,
@@ -10,8 +10,6 @@ import MiniDrawer from './MiniDrawer';
 import '../App.css';
 import 'leaflet/dist/leaflet.css';
 import DirectionsTransitFilledIcon from '@mui/icons-material/DirectionsTransitFilled';
-import WorkIcon from '@mui/icons-material/Work';
-import SchoolIcon from '@mui/icons-material/School';
 import L from 'leaflet';
 import { useRef, useMemo, useCallback } from 'react';
 import 'leaflet/dist/images/marker-shadow.png';
@@ -22,7 +20,6 @@ import apiClient from '../services/httpService';
 
 import CssBaseline from '@mui/material/CssBaseline';
 import Container from '@mui/material/Container';
-import Drawer from '@mui/material/Drawer';
 
 const createCustomIcon = (ReactIconComponent, backgroundColor) => {
   const iconHTML = renderToStaticMarkup(
@@ -49,8 +46,6 @@ const createCustomIcon = (ReactIconComponent, backgroundColor) => {
 };
 
 const homeIcon = createCustomIcon(DirectionsTransitFilledIcon, '#ffcccb');
-const workIcon = createCustomIcon(WorkIcon, '#d3f8e2');
-const schoolIcon = createCustomIcon(SchoolIcon, '#add8e6');
 
 const MainMap = () => {
   const [markers, setMarkers] = useState([]);

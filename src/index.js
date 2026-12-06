@@ -4,7 +4,6 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 
 import MainMap from './components/MainMap';
 import NoPage from './components/NoPage';
-import Protected from './components/Protected';
 import { initKeycloak } from './services/keycloackService';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
